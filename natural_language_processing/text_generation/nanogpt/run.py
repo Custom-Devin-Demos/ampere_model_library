@@ -45,7 +45,7 @@ def parse_args():
     return parser.parse_args()
 
 
-def run_pytorch(model_name, batch_size, num_runs, timeout, lambada_path, disable_jit_freeze=True, **kwargs):
+def run_pytorch(model_name, batch_size, num_runs, timeout, lambada_path, disable_jit_freeze=False, **kwargs):
     import tiktoken
     import torch
     from utils.pytorch import PyTorchRunner
@@ -69,12 +69,13 @@ def run_pytorch(model_name, batch_size, num_runs, timeout, lambada_path, disable
     encode = lambda s: enc.encode(s, allowed_special={"<|endoftext|>"})
     decode = lambda ll: enc.decode(ll)
     dataset = Lambada(batch_size, encode, decode, lambada_path)
-    runner = PyTorchRunner(model, disable_jit_freeze=disable_jit_freeze, func="generate")
+    example_inputs = (torch.zeros(1, 1, dtype=torch.long), 5, 1.0)
+    runner = PyTorchRunner(model, disable_jit_freeze=disable_jit_freeze, func="generate", example_inputs=example_inputs)
 
     return run_model(run_single_pass, runner, dataset, batch_size, num_runs, timeout)
 
 
-def run_pytorch_fp32(model_name, batch_size, num_runs, timeout, lambada_path, disable_jit_freeze=True, **kwargs):
+def run_pytorch_fp32(model_name, batch_size, num_runs, timeout, lambada_path, disable_jit_freeze=False, **kwargs):
     run_pytorch(model_name, batch_size, num_runs, timeout, lambada_path, disable_jit_freeze, **kwargs)
 
 
