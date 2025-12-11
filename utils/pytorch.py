@@ -83,12 +83,36 @@ class PyTorchRunner(Runner):
                         self._frozen_script = torch.jit.freeze(torch.jit.script(self._model), preserved_attrs=[func])
                     else:
                         self._frozen_script = torch.jit.freeze(torch.jit.script(self._model))
-                except (torch.jit.frontend.UnsupportedNodeError, RuntimeError, SkipScript):
-                    self._frozen_script = torch.jit.freeze(torch.jit.trace(self._model, example_inputs))
-                if not cached_dir.exists():
-                    cached_dir.mkdir()
-                torch.jit.save(self._frozen_script, cached_path)
-                print(f"Cached to file at {cached_path}")
+                except (torch.jit.frontend.UnsupportedNodeError, RuntimeError, SkipScript) as e:
+                    utils.print_warning_message(f"JIT scripting failed: {e}")
+                    try:
+                        if func and example_inputs:
+                            if isinstance(example_inputs, tuple):
+                                utils.print_warning_message(
+                                    f"Falling back to torch.jit.trace_module for method '{func}'")
+                                self._frozen_script = torch.jit.freeze(
+                                    torch.jit.trace_module(self._model, {func: example_inputs}),
+                                    preserved_attrs=[func])
+                            else:
+                                utils.print_warning_message(f"Falling back to torch.jit.trace for method '{func}'")
+                                self._frozen_script = torch.jit.freeze(
+                                    torch.jit.trace(getattr(self._model, func), example_inputs))
+                        elif example_inputs is not None:
+                            utils.print_warning_message("Falling back to torch.jit.trace with example inputs")
+                            self._frozen_script = torch.jit.freeze(torch.jit.trace(self._model, example_inputs))
+                        else:
+                            utils.print_warning_message(
+                                "JIT compilation skipped - no example inputs. Continuing without optimization.")
+                            self._frozen_script = None
+                    except RuntimeError as trace_error:
+                        utils.print_warning_message(
+                            f"JIT tracing also failed: {trace_error}. Continuing without JIT optimization.")
+                        self._frozen_script = None
+                if self._frozen_script is not None:
+                    if not cached_dir.exists():
+                        cached_dir.mkdir()
+                    torch.jit.save(self._frozen_script, cached_path)
+                    print(f"Cached to file at {cached_path}")
 
         self._is_profiling = aio_profiler_enabled()
 
